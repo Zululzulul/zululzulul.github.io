@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- Only this site and GitHub may ever be contacted from here, so the key cannot be sent anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Site editor</title>
+<script>
+  // The preview pane loads this same page with ?preview and gets the draft site written into it.
+  window.IS_PREVIEW = location.search === '?preview' && parent !== window;
+  if (window.IS_PREVIEW) {
+    window.draw = html => setTimeout(() => { document.open(); document.write(html); document.close(); }, 0);
+    addEventListener('load', () => parent.previewReady());
+  }
+</script>
+<link rel="stylesheet" href="assets/fonts.css">
+<style>
+:root { --bg:#202124; --panel:#26282b; --field:#1a1b1e; --ink:#e9e7e1; --muted:#b4b5b8; --line:#45474c; --yellow:#e4bf45; --red:#ee928b; color-scheme:dark; }
+* { box-sizing:border-box; }
+[hidden] { display:none!important; }
+html,body { height:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font:400 15px/1.5 'DM Sans',Arial,sans-serif; }
+h1,h2,h3,p { margin:0; }
+h1,h2 { font-family:'Bricolage Grotesque','DM Sans',Arial,sans-serif; font-weight:600; line-height:1.2; }
+a { color:var(--yellow); text-underline-offset:3px; }
+button,input,textarea,select { font:inherit; color:inherit; border-radius:0; }
+button { white-space:nowrap; cursor:pointer; background:none; border:1px solid var(--line); min-height:38px; padding:6px 14px; }
+button:hover:not(:disabled) { border-color:var(--yellow); color:var(--yellow); }
+button:disabled { opacity:.4; cursor:default; }
+button.main { background:var(--yellow); border-color:var(--yellow); color:#202124; font-weight:500; }
+button.main:hover:not(:disabled) { background:#f0ce66; color:#202124; }
+button.quiet { border-color:transparent; color:var(--muted); padding-inline:8px; }
+:focus-visible { outline:2px solid var(--yellow); outline-offset:2px; }
+input:not([type=checkbox]):not([type=color]):not([type=file]),textarea,select { width:100%; background:var(--field); border:1px solid var(--line); padding:8px 10px; min-height:40px; }
+textarea { resize:vertical; field-sizing:content; min-height:64px; display:block; }
+input[type=checkbox] { width:18px; height:18px; accent-color:var(--yellow); margin:0; flex:none; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+
+#signin { min-height:100%; display:grid; place-items:center; padding:32px 20px; }
+#signin form { width:min(520px,100%); }
+#signin h1 { font-size:2.4rem; }
+#signin .lead { color:var(--muted); margin:10px 0 26px; }
+#signin details { border-block:1px solid var(--line); padding:14px 0; margin-bottom:24px; }
+#signin summary { cursor:pointer; font-weight:500; }
+#signin ol { margin:14px 0 4px; padding-left:1.3em; color:var(--muted); }
+#signin li+li { margin-top:10px; }
+#signin li b { color:var(--ink); font-weight:500; }
+#signin .row { display:flex; gap:10px; margin-top:6px; }
+.keep { display:flex; gap:10px; align-items:center; margin-top:14px; color:var(--muted); }
+.error { color:var(--red); margin-top:16px; }
+
+#app { height:100%; display:grid; grid-template:auto minmax(0,1fr) / 390px minmax(0,1fr); }
+.bar { grid-column:1/-1; display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+.bar h1 { font-size:1.15rem; margin-right:6px; }
+.bar .gap { flex:1; }
+.bar .status { color:var(--muted); font-size:.875rem; }
+.seg { display:flex; }
+.seg button+button { border-left:0; }
+.seg button[aria-pressed=true] { background:var(--ink); color:#202124; border-color:var(--ink); }
+#panel { overflow:auto; border-right:1px solid var(--line); background:var(--panel); scrollbar-gutter:stable; }
+.tabs { position:sticky; top:0; z-index:2; display:flex; background:var(--panel); border-bottom:1px solid var(--line); }
+.tabs button { flex:1; border:0; border-bottom:2px solid transparent; min-height:46px; color:var(--muted); }
+.tabs button[aria-selected=true] { color:var(--ink); border-color:var(--yellow); }
+#body { padding:20px 18px 80px; }
+#body h2 { font-size:1.35rem; margin-bottom:6px; }
+.hint { color:var(--muted); font-size:.875rem; }
+#body h2+.hint { margin-bottom:16px; }
+#stage { overflow:auto; background:#141517; display:flex; justify-content:center; }
+#frame { border:0; width:100%; height:100%; background:var(--bg); }
+#stage.phone #frame { width:390px; flex:none; border-inline:1px solid var(--line); }
+#toggle-view { display:none; }
+
+.field { display:block; margin-top:14px; }
+.field>span:first-child,.label { display:block; font-size:.875rem; color:var(--muted); margin-bottom:5px; }
+.check { display:flex; gap:10px; align-items:center; min-height:36px; }
+details.group { border-top:1px solid var(--line); }
+#body>details.group:last-of-type { border-bottom:1px solid var(--line); }
+details.group>summary { cursor:pointer; padding:13px 0; font-weight:500; list-style:none; display:flex; gap:10px; align-items:baseline; }
+details.group>summary::-webkit-details-marker { display:none; }
+details.group>summary::before { content:'+'; color:var(--yellow); width:12px; }
+details.group[open]>summary::before { content:'–'; }
+details.group>.in { padding:0 0 20px; }
+details.group>.in>.field:first-child { margin-top:0; }
+.in details.group>.in { padding-left:22px; }
+.block { border:1px solid var(--line); padding:12px 14px 14px; margin-top:14px; }
+.block>header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.block>header h3 { font-size:.9375rem; font-weight:500; }
+.item { border-left:2px solid var(--line); padding-left:12px; margin-top:14px; }
+.item.one { display:flex; gap:4px; align-items:flex-start; border:0; padding:0; margin-top:8px; }
+.item.one>:first-child { flex:1; min-width:0; }
+.item .field { margin-top:8px; }
+.tools { display:flex; justify-content:flex-end; }
+.tools button { border-color:transparent; min-width:34px; min-height:34px; padding:2px 6px; color:var(--muted); }
+.in>.hint { margin-bottom:10px; }
+.add { margin-top:12px; width:100%; border-style:dashed; color:var(--muted); }
+.adds { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.adds button { border-style:dashed; color:var(--muted); font-size:.875rem; padding-inline:10px; }
+.projects { list-style:none; margin:0 0 14px; padding:0; border-top:1px solid var(--line); }
+.projects li { display:flex; align-items:center; border-bottom:1px solid var(--line); }
+.projects .open { flex:1; border:0; text-align:left; padding:13px 0; font-weight:500; }
+.file { display:grid; grid-template-columns:72px 1fr; gap:10px; align-items:center; }
+.thumb { width:72px; height:54px; object-fit:contain; background:#111214; display:grid; place-items:center; font-size:.75rem; color:var(--muted); }
+.file .ctl { display:flex; gap:8px; min-width:0; }
+.file select { flex:1; min-width:0; }
+.file button { flex:none; }
+.color { display:grid; grid-template-columns:46px 1fr 100px auto; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--line); }
+.color input[type=color] { width:46px; height:38px; padding:2px; background:var(--field); border:1px solid var(--line); cursor:pointer; }
+.color button { min-height:34px; padding:2px 6px; }
+.warn { color:var(--yellow); font-size:.875rem; border-left:2px solid var(--yellow); padding-left:12px; margin:14px 0; }
+
+dialog { background:var(--panel); color:var(--ink); border:1px solid var(--line); width:min(460px,calc(100% - 32px)); padding:24px; }
+dialog::backdrop { background:#000a; }
+dialog h2 { font-size:1.5rem; margin-bottom:10px; }
+dialog ul { padding-left:1.2em; margin:12px 0; color:var(--muted); }
+dialog .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:22px; }
+#toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:20; background:var(--ink); color:#202124; padding:11px 18px; max-width:calc(100% - 32px); display:flex; gap:14px; align-items:center; }
+#toast button { border:0; min-height:0; padding:0; text-decoration:underline; color:inherit; font-weight:500; }
+
+@media (max-width:900px) {
+  #app { grid-template-columns:minmax(0,1fr); }
+  #panel { border:0; }
+  #app:not(.viewing) #stage,#app.viewing #panel,.wide { display:none; }
+  #toggle-view { display:block; }
+  .bar { gap:8px; padding-inline:12px; }
+  .bar h1 { display:none; }
+}
+</style>
+</head>
+<body>
+<main id="signin" hidden>
+  <form>
+    <h1>Site editor</h1>
+    <p class="lead">Sign in with your GitHub key. Only someone who has your key can change the site.</p>
+    <details id="howto">
+      <summary>I don’t have a key yet</summary>
+      <ol>
+        <li><a id="keylink" target="_blank" rel="noopener noreferrer">Open GitHub’s key page</a>. The name and permission are filled in for you.</li>
+        <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b id="reponame"></b>.</li>
+        <li>Under <b>Permissions</b>, check that <b>Contents</b> says <b>Read and write</b>.</li>
+        <li>Press <b>Generate token</b>, copy the key and paste it below. GitHub shows it only once, so save it in your password manager.</li>
+      </ol>
+    </details>
+    <input class="sr" type="text" autocomplete="username" value="Site editor" tabindex="-1" aria-hidden="true" readonly>
+    <label for="key">GitHub key</label>
+    <div class="row"><input id="key" type="password" autocomplete="current-password" required><button class="main">Sign in</button></div>
+    <label class="keep"><input type="checkbox" id="keep"> Keep me signed in on this device</label>
+    <p class="error" role="alert" hidden></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <div class="bar">
+    <h1>Site editor</h1>
+    <button id="undo" aria-label="Undo" title="Undo">↶</button>
+    <button id="redo" aria-label="Redo" title="Redo">↷</button>
+    <div class="seg" role="group" aria-label="Clicking in the preview">
+      <button data-mode="edit">Edit text</button><button data-mode="browse">Browse</button>
+    </div>
+    <div class="seg wide" role="group" aria-label="Preview size">
+      <button data-size="desktop">Desktop</button><button data-size="phone">Phone</button>
+    </div>
+    <span class="gap"></span>
+    <span class="status wide" role="status"></span>
+    <button id="toggle-view">Preview</button>
+    <button id="signout" class="quiet">Sign out</button>
+    <button id="discard" class="wide">Discard</button>
+    <button id="publish" class="main">Publish</button>
+  </div>
+  <section id="panel" aria-label="Settings">
+    <div class="tabs" role="tablist"></div>
+    <div id="body"></div>
+  </section>
+  <section id="stage" aria-label="Preview"><iframe id="frame" title="Preview of your site"></iframe></section>
+</div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+if (!window.IS_PREVIEW) (() => {
+'use strict';
+const OWNER = 'Zululzulul', REPO = 'zululzulul.github.io', BRANCH = 'main';
+const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+const TEXT_FILES = ['index.html', 'content.js', 'styles.css'];
+const MAX_MB = 45;
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const escAttr = s => esc(s).replace(/"/g, '&quot;');
+const unesc = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
+const slug = s => s.normalize('NFKD').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+const unique = (base, taken) => { let id = base, n = 2; while (taken(id)) id = `${base}-${n++}`; return id; };
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...kids.flat(9).filter(x => x != null && x !== false));
+  return el;
+}
+
+if (top !== window) return; // never run inside someone else's page
+
+/* ---------- GitHub ---------- */
+let key = '';
+class Problem extends Error { constructor(msg, kind) { super(msg); this.kind = kind; } }
+async function gh(path, method = 'GET', body) {
+  let res;
+  try {
+    res = await fetch(API + path, {method, cache: 'no-store', headers: {Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}, body: body && JSON.stringify(body)});
+  } catch { throw new Problem('Could not reach GitHub. Check your connection and try again.', 'network'); }
+  if (res.ok) return res.json();
+  if (res.status === 401) throw new Problem('GitHub did not accept this key. It may be mistyped or expired. Create a new one and try again.', 'auth');
+  if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') throw new Problem('GitHub is limiting requests right now. Wait a few minutes and try again.', 'limit');
+  if (res.status === 403 || res.status === 404) throw new Problem(`This key is not allowed to change the site. It needs access to ${REPO} with Contents set to Read and write.`, 'auth');
+  if (res.status === 409 || res.status === 422) throw new Problem('The site changed while publishing. Try again.', 'conflict');
+  throw new Problem(`GitHub had a problem (error ${res.status}). Try again in a moment.`, 'server');
+}
+const fromB64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const toB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+async function head() {
+  const commit = (await gh(`/git/ref/heads/${BRANCH}`)).object.sha;
+  const tree = (await gh(`/git/commits/${commit}`)).tree.sha;
+  const files = new Map((await gh(`/git/trees/${tree}?recursive=1`)).tree.filter(f => f.type === 'blob').map(f => [f.path, f.sha]));
+  return {commit, tree, files};
+}
+const shasOf = files => TEXT_FILES.map(f => files.get(f)).join();
+
+/* ---------- Draft storage (this browser only) ---------- */
+const db = (mode, fn) => new Promise((ok, no) => {
+  const open = indexedDB.open('site-editor', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('kv');
+  open.onerror = () => no(open.error);
+  open.onsuccess = () => {
+    const tx = open.result.transaction('kv', mode), req = fn(tx.objectStore('kv'));
+    tx.oncomplete = () => { open.result.close(); ok(req.result); };
+    tx.onerror = tx.onabort = () => { open.result.close(); no(tx.error); };
+  };
+});
+let saveTimer, saveFailed = false;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      if (!changed()) await db('readwrite', s => s.delete('draft'));
+      else await db('readwrite', s => s.put({shas: base.shas, indexSha: base.indexSha, draft, uploads: [...uploads].filter(([p]) => !assets.has(p) && usesFile(p)).map(([p, u]) => [p, u.blob])}, 'draft'));
+      saveFailed = false;
+    } catch { if (!saveFailed) toast('This browser can’t save your draft. Publish before you close the page.'); saveFailed = true; }
+  }, 400);
+}
+
+/* ---------- Reading and writing the site's files ---------- */
+let base, draft, assets = new Set();
+const uploads = new Map(); // path -> {blob, url}
+
+const COLORS = [
+  ['paper', 'Page background'], ['surface', 'Project cards'], ['surface-active', 'Project card while pressed'], ['deep', 'Contact strip, behind videos'], ['line', 'Lines and borders'],
+  ['ink', 'Main text'], ['muted', 'Softer text'], ['accent', 'Accent: buttons and links'], ['hover', 'Main button under the mouse'],
+  ['red', '“Problem” stripe'], ['violet', '“Why” stripe']
+];
+const HOVER = /(\.button-primary:hover\s*\{\s*background:)(#[0-9a-f]{6})(;\s*border-color:)(#[0-9a-f]{6})/i;
+const rootBlock = css => css.match(/:root\s*\{[^}]*\}/)[0];
+function readColors(css) {
+  const root = rootBlock(css), out = {};
+  for (const [name] of COLORS) {
+    const m = name === 'hover' ? css.match(HOVER)?.[2] : root.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})\\b`, 'i'))?.[1];
+    if (m) out[name] = m.toLowerCase();
+  }
+  return out;
+}
+function buildCss() {
+  let css = base.css;
+  const c = draft.colors, was = base.colors, diff = n => c[n] && c[n] !== was[n];
+  const root = rootBlock(css);
+  let next = root;
+  for (const [n] of COLORS) if (n !== 'hover' && diff(n)) next = next.replace(new RegExp(`(--${n}:\\s*)#[0-9a-f]{6}\\b`, 'i'), `$1${c[n]}`);
+  css = css.replace(root, () => next);
+  if (diff('hover')) css = css.replace(HOVER, `$1${c.hover}$3${c.hover}`);
+  if (diff('deep')) css = css.replace(/(\.preview-toggle\s*\{[^}]*?background:)#[0-9a-f]{6}([0-9a-f]{2})\b/i, `$1${c.deep}$2`);
+  return css;
+}
+
+// Splits index.html into untouched markup and the pieces of text that can be edited.
+function splitHtml(html) {
+  const parts = [], stack = [];
+  let raw = '', skip = 0, n = 0, inBody = false;
+  const tokens = html.match(/<!--[\s\S]*?-->|<(script|style|noscript)\b[\s\S]*?<\/\1>|<[^>]+>|[^<]+/gi);
+  const voids = /^<(meta|link|img|br|hr|input|source)\b/i;
+  const fixed = /data-cv-label|data-email|data-design-focus|id="year"|class="[^"]*(sr-only|menu-toggle|skip-link|project-count)|^<dialog/;
+  for (const t of tokens) {
+    if (t[0] === '<') {
+      raw += t;
+      if (/^<body/i.test(t)) inBody = true;
+      if (/^<(!|script|style|noscript)/i.test(t) || voids.test(t)) continue;
+      if (t[1] === '/') { if (stack.pop()) skip--; }
+      else { const f = fixed.test(t); stack.push(f); if (f) skip++; }
+    } else if (inBody && !skip && /[\p{L}\p{N}]/u.test(t)) {
+      const [, a, text, b] = t.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      parts.push({raw: raw + a}, {id: n++, raw: text}); raw = b;
+    } else raw += t;
+  }
+  parts.push({raw});
+  return parts;
+}
+function buildHtml(mark = false) {
+  const swaps = ['name', 'email', 'linkedin'].map(k => [escAttr(base.data[k]), escAttr(draft.data[k])]);
+  swaps.push([escAttr(base.description), escAttr(draft.description)]);
+  if (draft.colors.paper !== base.colors.paper) swaps.push([`name="theme-color" content="${base.themeColor}"`, `name="theme-color" content="${draft.colors.paper}"`]);
+  const swap = s => swaps.reduce((s, [a, b]) => a && a !== b ? s.split(a).join(b) : s, s);
+  return base.parts.map(p => {
+    if (p.id == null) return swap(p.raw);
+    const text = p.id in draft.texts ? esc(draft.texts[p.id]) : swap(p.raw);
+    return mark ? `<ed-t data-p="texts/${p.id}">${text}</ed-t>` : text;
+  }).join('');
+}
+const buildContent = () => `window.PORTFOLIO = ${JSON.stringify(draft.data, null, 2)};\n`;
+const buildAll = () => ({'index.html': buildHtml(), 'content.js': buildContent(), 'styles.css': buildCss()});
+const usesFile = path => JSON.stringify(draft.data).includes(JSON.stringify(path));
+
+function setBase(texts, files) {
+  const html = texts['index.html'];
+  const json = texts['content.js'].replace(/^\s*window\.PORTFOLIO\s*=\s*/, '').replace(/;\s*$/, '');
+  let data;
+  try { data = JSON.parse(json); } catch { throw new Problem('content.js was changed by hand in a way this editor can’t read. Undo that change on GitHub and try again.', 'format'); }
+  base = {
+    html, css: texts['styles.css'], data, parts: splitHtml(html), colors: readColors(texts['styles.css']),
+    description: unesc(html.match(/<meta name="description" content="([^"]*)"/)?.[1] || ''),
+    themeColor: html.match(/<meta name="theme-color" content="([^"]*)"/)?.[1],
+    texts, shas: shasOf(files), indexSha: files.get('index.html')
+  };
+  assets = new Set([...files.keys()].filter(f => f.startsWith('assets/')));
+}
+const freshDraft = () => ({data: clone(base.data), texts: {}, colors: {...base.colors}, description: base.description});
+const changedFiles = () => Object.entries(buildAll()).filter(([f, t]) => t !== (f === 'content.js' ? `window.PORTFOLIO = ${JSON.stringify(base.data, null, 2)};\n` : base.texts[f])).map(([f]) => f);
+const changed = () => changedFiles().length > 0;
+
+async function load() {
+  const at = await head();
+  const texts = {};
+  await Promise.all(TEXT_FILES.map(async f => {
+    if (!at.files.has(f)) throw new Problem(`${f} is missing from the repository.`, 'format');
+    texts[f] = fromB64((await gh(`/git/blobs/${at.files.get(f)}`)).content);
+  }));
+  setBase(texts, at.files);
+}
+
+/* ---------- Changes, undo, redo ---------- */
+let undo = [], redo = [], lastKey = null, lastAt = 0;
+function change(fn, {key: k = null, panel = true, preview = true} = {}) {
+  const before = JSON.stringify(draft);
+  fn();
+  if (JSON.stringify(draft) === before) return;
+  if (!(k && k === lastKey && Date.now() - lastAt < 2000)) { undo.push(before); if (undo.length > 200) undo.shift(); }
+  redo = []; lastKey = k; lastAt = Date.now();
+  after(panel, preview);
+}
+function after(panel = true, preview = true) {
+  if (panel) renderPanel();
+  if (preview) drawSoon();
+  renderBar(); save();
+}
+function step(from, to) {
+  if (!from.length) return;
+  to.push(JSON.stringify(draft)); draft = JSON.parse(from.pop()); lastKey = null;
+  if (ui.project && !byId(ui.project)) ui.project = null;
+  after();
+}
+const parse = p => p.split('/').map(k => /^\d+$/.test(k) ? +k : k);
+const get = p => parse(p).reduce((o, k) => o?.[k], draft);
+function put(p, v) {
+  const keys = parse(p), last = keys.pop();
+  const o = keys.reduce((o, k) => o[k], draft);
+  if (v === undefined) delete o[last]; else o[last] = v;
+}
+function typeText(p, v, optional) {
+  const shown = frameTexts(p);
+  const live = shown.length && v && get(p) && !p.endsWith('/label');
+  change(() => put(p, optional && !v ? undefined : v), {key: p, panel: false, preview: !live});
+  if (live) shown.forEach(el => { el.textContent = v; });
+}
+
+/* ---------- Preview ---------- */
+const frame = $('#frame');
+const ui = {tab: 'projects', project: null, mode: 'edit', size: 'desktop', open: new Set(['basics'])};
+let frameReady = false, drawTimer;
+window.previewReady = () => { frameReady = true; draw(); };
+const TONES = ['Design problem', 'Design decision', 'How I would change it now', 'Why this decision', 'Why this change'];
+const TEXT_KEYS = new Set(['title', 'summary', 'categoryLabel', 'role', 'team', 'duration', 'engine', 'experience', 'experienceDetail', 'contributions', 'tags', 'paragraphs', 'items', 'label', 'text', 'navTitle', 'caption', 'videoCaption', 'clipsNote', 'description', 'mediaTitle', 'result', 'event', 'theme', 'designFocus']);
+// Each editable text carries an invisible tag through the site's own code, so a click can be traced back to it.
+const bits = n => n.toString(2).replace(/0/g, '\u200b').replace(/1/g, '\u200c');
+function taggedData(paths) {
+  const walk = (v, k, p) => {
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, k, `${p}/${i}`));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k2, x]) => [k2, walk(x, k2, `${p}/${k2}`)]));
+    if (typeof v !== 'string' || !v || !TEXT_KEYS.has(k) || TONES.includes(v)) return v;
+    paths.push(p);
+    return `\u2063${bits(paths.length - 1)}\u2063${v}\u2064`;
+  };
+  return walk(draft.data, '', 'data');
+}
+function inFrame(ed) { // runs inside the preview
+  const TAG = /\u2063([\u200b\u200c]+)\u2063([\s\S]*?)\u2064/g;
+  const media = el => {
+    let hit = false;
+    for (const a of ['src', 'poster', 'data-src']) { const url = ed.urls[el.getAttribute(a)]; if (url) { el.setAttribute(a, url); hit = true; } }
+    if (hit && el.tagName === 'SOURCE') el.parentElement.load();
+  };
+  const fix = root => {
+    if (root.nodeType === 1) { if (root.matches('img,video,source')) media(root); root.querySelectorAll('img,video,source').forEach(media); }
+    const nodes = [];
+    if (root.nodeType === 3) nodes.push(root);
+    else if (root.nodeType === 1) { const w = document.createTreeWalker(root, 4); while (w.nextNode()) nodes.push(w.currentNode); }
+    for (const node of nodes) {
+      const text = node.data; TAG.lastIndex = 0;
+      if (!text.includes('\u2063') || !node.parentNode || /^(SCRIPT|STYLE|TITLE)$/.test(node.parentNode.nodeName)) continue;
+      const out = document.createDocumentFragment(); let at = 0, m;
+      while ((m = TAG.exec(text))) {
+        out.append(text.slice(at, m.index));
+        const el = document.createElement('ed-t');
+        el.dataset.p = ed.paths[parseInt(m[1].replace(/\u200b/g, '0').replace(/\u200c/g, '1'), 2)];
+        el.textContent = m[2]; out.append(el); at = TAG.lastIndex;
+      }
+      out.append(text.slice(at)); node.replaceWith(out);
+    }
+  };
+  new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(n => n.isConnected && fix(n)))).observe(document, {childList: true, subtree: true});
+  let active = null;
+  const finish = cancel => {
+    const el = active; if (!el) return; active = null;
+    el.removeAttribute('contenteditable'); getSelection().removeAllRanges();
+    ed.done(el.dataset.p, cancel ? null : el.textContent.replace(/\s+/g, ' ').trim());
+  };
+  addEventListener('click', e => {
+    if (document.documentElement.dataset.mode !== 'edit') return;
+    const el = e.target.closest?.('ed-t');
+    if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    if (el === active) return;
+    finish(); active = el;
+    el.setAttribute('contenteditable', 'plaintext-only');
+    if (el.contentEditable !== 'plaintext-only') el.setAttribute('contenteditable', 'true');
+    el.focus();
+    const pos = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (pos) { const s = getSelection(); s.removeAllRanges(); s.addRange(pos); }
+  }, true);
+  addEventListener('focusout', e => { if (e.target === active) finish(); }, true);
+  addEventListener('paste', e => { if (active && active.contentEditable !== 'plaintext-only') { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); } }, true);
+  addEventListener('input', e => { if (e.target === active) ed.typing(active.dataset.p, active.textContent.replace(/\s+/g, ' ').trim()); }, true);
+  addEventListener('keydown', e => {
+    if (active) { if (e.key === 'Enter') { e.preventDefault(); active.blur(); } else if (e.key === 'Escape') { e.preventDefault(); finish(true); } e.stopPropagation(); }
+    else ed.keys(e);
+  }, true);
+  addEventListener('hashchange', () => ed.moved(location.hash));
+  ed.isEditing = () => !!active;
+}
+const bridge = {
+  urls: {}, paths: [], isEditing: () => false, before: null,
+  typing(p, v) { if (this.before == null) this.before = get(p) ?? currentText(p); if (v) { change(() => put(p, v), {key: p, panel: false, preview: false}); syncInput(p, v); } },
+  done(p, v) {
+    const was = this.before; this.before = null;
+    if (v == null) { if (was != null) { change(() => put(p, was), {key: p}); } drawSoon(); return; }
+    const now = v || was || get(p) || currentText(p);
+    if (now !== (get(p) ?? currentText(p))) change(() => put(p, now), {key: p, panel: false, preview: false});
+    frameTexts(p).forEach(el => { el.textContent = now; }); syncInput(p, now);
+    if (drawWaiting) { drawWaiting = false; drawSoon(); }
+  },
+  moved(hash) {
+    const id = hash.match(/^#project\/([^/]+)/)?.[1];
+    const project = id && byId(decodeURIComponent(id)) ? decodeURIComponent(id) : null;
+    if (project === ui.project && (project || ui.tab !== 'projects')) return;
+    ui.project = project;
+    if (project) ui.tab = 'projects';
+    renderPanel(true);
+  },
+  keys: e => shortcuts(e)
+};
+window.editorBridge = bridge;
+const currentText = p => unesc(base.parts.find(x => x.id === parse(p)[1])?.raw || '');
+const frameTexts = p => { try { return $$(`ed-t[data-p="${p}"]`, frame.contentDocument); } catch { return []; } };
+const syncInput = (p, v) => { const i = $(`[data-path="${p}"]`, $('#body')); if (i) i.value = v; };
+let drawWaiting = false;
+function drawSoon() { clearTimeout(drawTimer); drawTimer = setTimeout(draw, 180); }
+function draw() {
+  if (!frameReady) return;
+  if (bridge.isEditing()) { drawWaiting = true; return; }
+  const paths = [], data = taggedData(paths);
+  bridge.paths = paths; bridge.urls = Object.fromEntries([...uploads].map(([p, u]) => [p, u.url]));
+  const win = frame.contentWindow, y = win.scrollY;
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  const extra = `<style>ed-t{display:inline}html[data-mode=edit] ed-t{cursor:text}html[data-mode=edit] ed-t:hover{outline:1px dashed var(--accent);outline-offset:3px}ed-t[contenteditable]{outline:2px solid var(--accent)!important;outline-offset:3px;-webkit-user-modify:read-write-plaintext-only}</style><script>document.documentElement.dataset.mode=${JSON.stringify(ui.mode)};(${inFrame})(parent.editorBridge);addEventListener('load',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(${y})scrollTo({top:${y},behavior:'instant'})})))<\/script>`;
+  win.draw(buildHtml(true)
+    .replace(/<link rel="stylesheet" href="styles\.css">/, () => `<style>${buildCss()}</style>${extra}`)
+    .replace(/<script src="content\.js" defer><\/script>/, () => `<script>window.PORTFOLIO=${json}<\/script>`));
+}
+function go(hash) { try { if (frame.contentWindow.location.hash !== hash) frame.contentWindow.location.hash = hash; } catch {} }
+
+/* ---------- Panel ---------- */
+const projects = () => draft.data.projects;
+const byId = id => projects().find(p => p.id === id);
+const CATS = [['team', 'Team projects'], ['personal', 'Personal projects'], ['jam', 'Game jams'], ['school', 'School assignments']];
+function setOrder(ids) {
+  const order = {all: ids};
+  for (const [c] of CATS) order[c] = ids.filter(id => byId(id)?.categories?.includes(c));
+  draft.data.projectOrder = order;
+}
+const orderIds = () => { const all = draft.data.projectOrder?.all || []; const known = all.filter(byId); return [...known, ...projects().map(p => p.id).filter(id => !known.includes(id))]; };
+
+function text(p, label, {area, optional, list, type = 'text', placeholder} = {}) {
+  const el = h(area ? 'textarea' : 'input', {value: get(p) || '', placeholder, 'data-path': p, list, oninput: e => typeText(p, e.target.value, optional)});
+  if (!area) el.type = type;
+  return h('label', {className: 'field'}, h('span', {}, label), el);
+}
+const check = (p, label) => h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: !!get(p), onchange: e => change(() => put(p, e.target.checked || undefined), {panel: false})}), label);
+function group(id, title, ...kids) {
+  return h('details', {className: 'group', open: ui.open.has(id), ontoggle: e => ui.open[e.target.open ? 'add' : 'delete'](id)}, h('summary', {}, title), h('div', {className: 'in'}, kids));
+}
+function removed(what) { toast(`${what} removed.`, 'Undo', () => step(undo, redo)); }
+const swapAt = (list, i, j) => { [list[i], list[j]] = [list[j], list[i]]; };
+function tools(p, i, what) {
+  const list = get(p);
+  return h('div', {className: 'tools'},
+    h('button', {type: 'button', title: 'Move up', 'aria-label': `Move ${what} up`, disabled: !i, onclick: () => change(() => swapAt(get(p), i, i - 1))}, '↑'),
+    h('button', {type: 'button', title: 'Move down', 'aria-label': `Move ${what} down`, disabled: i === list.length - 1, onclick: () => change(() => swapAt(get(p), i, i + 1))}, '↓'),
+    h('button', {type: 'button', title: 'Remove', 'aria-label': `Remove ${what}`, onclick: () => { change(() => get(p).splice(i, 1)); removed(what[0].toUpperCase() + what.slice(1)); }}, '✕'));
+}
+function list(p, what, make, fields) {
+  const items = get(p) || [];
+  return h('div', {},
+    items.map((_, i) => fields
+      ? h('div', {className: 'item'}, tools(p, i, what), fields(`${p}/${i}`))
+      : h('div', {className: 'item one'}, h('textarea', {value: items[i], 'aria-label': `${what} ${i + 1}`, 'data-path': `${p}/${i}`, style: 'min-height:40px', oninput: e => typeText(`${p}/${i}`, e.target.value)}), tools(p, i, what))),
+    h('button', {type: 'button', className: 'add', onclick: () => change(() => { if (!get(p)) put(p, []); get(p).push(make()); })}, `Add ${what}`));
+}
+
+/* Files */
+function pick(accept, done) { const i = h('input', {type: 'file', accept, onchange: () => i.files[0] && done(i.files[0])}); i.click(); }
+function addUpload(blob, name) {
+  const dot = name.lastIndexOf('.'), ext = name.slice(dot + 1).toLowerCase();
+  const stem = unique(slug(name.slice(0, dot)), s => assets.has(`assets/${s}.${ext}`) || uploads.has(`assets/${s}.${ext}`));
+  const path = `assets/${stem}.${ext}`;
+  uploads.set(path, {blob, url: URL.createObjectURL(blob)});
+  return path;
+}
+const imageSize = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok({w: i.naturalWidth, h: i.naturalHeight}); i.onerror = no; i.src = url; });
+const videoInfo = url => new Promise((ok, no) => {
+  const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.onerror = no;
+  v.onloadedmetadata = () => { v.currentTime = Math.min(.5, v.duration / 2 || 0); };
+  v.onseeked = () => { const c = h('canvas', {width: v.videoWidth, height: v.videoHeight}); c.getContext('2d').drawImage(v, 0, 0); c.toBlob(poster => ok({w: v.videoWidth, h: v.videoHeight, poster}), 'image/jpeg', .85); };
+  v.src = url;
+});
+const KINDS = {image: ['image/png,image/jpeg,image/webp,image/gif,image/avif', /\.(png|jpe?g|webp|gif|avif)$/i], video: ['video/mp4', /\.mp4$/i], pdf: ['application/pdf', /\.pdf$/i]};
+const srcOf = path => uploads.get(path)?.url || path;
+function file(p, label, kind, {w, height, poster, optional} = {}) {
+  const now = get(p), [accept, ext] = KINDS[kind], dir = p.slice(0, p.lastIndexOf('/'));
+  const options = [...new Set([...assets, ...uploads.keys(), ...(now ? [now] : [])])].filter(f => ext.test(f)).sort();
+  const use = async (path, fresh) => {
+    let info = null;
+    try { if (kind === 'image') info = await imageSize(srcOf(path)); if (kind === 'video') info = await videoInfo(srcOf(path)); }
+    catch { if (fresh) { uploads.delete(path); return toast(kind === 'video' ? 'This video can’t play in browsers. Export it as MP4 (H.264) and try again.' : 'This image can’t be opened. Try a PNG or JPG.'); } }
+    const still = poster && info?.poster ? (fresh || get(`${dir}/url`) !== path) && addUpload(info.poster, path.split('/').pop().replace(/\.mp4$/i, '-still.jpg')) : null;
+    change(() => {
+      put(p, path);
+      if (w && info) { put(`${dir}/${w}`, info.w); put(`${dir}/${height}`, info.h); }
+      if (still) put(`${dir}/poster`, still);
+    });
+  };
+  const thumb = kind === 'image' && now ? h('img', {className: 'thumb', src: srcOf(now), alt: ''}) : h('span', {className: 'thumb'}, now ? (kind === 'pdf' ? 'PDF' : 'Video') : 'None');
+  return h('div', {className: 'field'}, h('span', {}, label), h('div', {className: 'file'}, thumb, h('div', {className: 'ctl'},
+    h('select', {'aria-label': `${label}: file`, onchange: e => e.target.value ? use(e.target.value) : change(() => put(p, optional ? undefined : ''))},
+      (optional || !now) && h('option', {value: '', selected: !now}, 'None'), options.map(f => h('option', {value: f, selected: f === now}, f.replace('assets/', '')))),
+    h('button', {type: 'button', 'aria-label': `${label}: upload a new file`, onclick: () => pick(accept, f => {
+      if (!ext.test(f.name)) return toast(kind === 'video' ? 'Use an MP4 video.' : 'That file type won’t work here.');
+      if (f.size > MAX_MB * 1048576) return toast(`That file is ${Math.round(f.size / 1048576)} MB. Keep files under ${MAX_MB} MB.`);
+      use(addUpload(f, f.name), true);
+    })}, 'Upload'))));
+}
+
+const pair = (a, b, la = {}, lb = {area: true}) => p => [text(`${p}/${a[0]}`, a[1], la), text(`${p}/${b[0]}`, b[1], lb)];
+const linkFields = p => [text(`${p}/title`, 'Link text'), text(`${p}/url`, 'Address', {type: 'url', placeholder: 'https://'})];
+function video(p, {youtube} = {}) {
+  const v = get(p), yt = v.type === 'youtube';
+  return [
+    youtube && h('label', {className: 'field'}, h('span', {}, 'Where the video is'), h('select', {onchange: e => change(() => put(p, e.target.value === 'youtube' ? {type: 'youtube', id: ''} : {type: 'file', url: '', title: ''}))},
+      h('option', {value: 'file', selected: !yt}, 'A file on my site'), h('option', {value: 'youtube', selected: yt}, 'YouTube'))),
+    yt ? h('label', {className: 'field'}, h('span', {}, 'YouTube link'), h('input', {type: 'url', value: v.id ? `https://www.youtube.com/watch?v=${v.id}` : '', placeholder: 'https://www.youtube.com/watch?v=…', onchange: e => {
+      const id = e.target.value.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|^)([\w-]{11})(?:[?&#/]|$)/)?.[1];
+      if (!id) { e.target.value = v.id ? `https://www.youtube.com/watch?v=${v.id}` : ''; return toast('That doesn’t look like a YouTube video link.'); }
+      change(() => put(`${p}/id`, id));
+    }})) : [
+      file(`${p}/url`, 'Video (MP4)', 'video', {w: 'width', height: 'height', poster: true}),
+      file(`${p}/poster`, 'Picture shown before it plays', 'image', {optional: true}),
+      text(`${p}/title`, 'Short description, for screen readers'),
+      check(`${p}/loop`, 'Play silently on a loop')]
+  ];
+}
+const BLOCKS = {
+  rules: ['Quick facts', () => [{label: '', text: ''}], p => list(p, 'fact', () => ({label: '', text: ''}), pair(['label', 'Name'], ['text', 'Value'], {}, {}))],
+  paragraphs: ['Text', () => [''], p => list(p, 'paragraph', () => '')],
+  statements: ['Problem, decision, why', () => [{label: 'Design problem', text: ''}, {label: 'Design decision', text: ''}, {label: 'Why this decision', text: ''}], p => list(p, 'point', () => ({label: 'Design decision', text: ''}), pair(['label', 'Label'], ['text', 'Text'], {list: 'tones'}))],
+  flow: ['Steps', () => [{title: '', text: ''}], p => list(p, 'step', () => ({title: '', text: ''}), pair(['title', 'Title'], ['text', 'Text']))],
+  credits: ['Notes side by side', () => [{label: '', text: ''}, {label: '', text: ''}], p => list(p, 'note', () => ({label: '', text: ''}), pair(['label', 'Title'], ['text', 'Text']))],
+  examples: ['Bullet list', () => ({title: 'Examples of my work', items: ['']}), p => [text(`${p}/title`, 'Title'), list(`${p}/items`, 'bullet', () => '')]],
+  gallery: ['Images', () => [{src: '', title: '', alt: ''}], p => [list(p, 'image', () => ({src: '', title: '', alt: ''}), q => [file(`${q}/src`, 'Image', 'image', {w: 'width', height: 'height'}), text(`${q}/title`, 'Title'), text(`${q}/caption`, 'Caption', {optional: true, area: true}), text(`${q}/alt`, 'What the image shows, for screen readers')]), check(`${p}Paired`, 'Show two per row')]],
+  clips: ['Short clips', () => [{type: 'file', title: '', url: '', loop: true, description: ''}], p => [text(`${p}Note`, 'Note above the clips', {optional: true}), list(p, 'clip', () => ({type: 'file', title: '', url: '', loop: true, description: ''}), q => [text(`${q}/title`, 'Title'), file(`${q}/url`, 'Video (MP4)', 'video', {w: 'width', height: 'height', poster: true}), file(`${q}/poster`, 'Picture shown before it plays', 'image', {optional: true}), text(`${q}/description`, 'Caption', {area: true}), check(`${q}/loop`, 'Play silently on a loop')]), check(`${p}Comparison`, 'Colour the first two as before and after')]],
+  video: ['Video', () => ({type: 'file', url: '', title: '', loop: true}), p => [video(p, {youtube: true}), text(`${p}Caption`, 'Caption', {optional: true})]],
+  callout: ['Highlighted note', () => ({label: '', text: ''}), p => [text(`${p}/label`, 'Title'), text(`${p}/text`, 'Text', {area: true, optional: true}), h('span', {className: 'label', style: 'margin:14px 0 0'}, 'Bullets'), list(`${p}/items`, 'bullet', () => '')]]
+};
+const EXTRAS = {gallery: ['galleryPaired'], clips: ['clipsNote', 'clipsComparison'], video: ['videoCaption']};
+function sectionForm(p) {
+  const s = get(p), missing = Object.keys(BLOCKS).filter(b => !s[b]);
+  return [
+    text(`${p}/title`, 'Section title'), text(`${p}/navTitle`, 'Shorter name in the side menu', {optional: true}),
+    Object.entries(BLOCKS).filter(([b]) => s[b]).map(([b, [name, , form]]) => h('div', {className: 'block'}, h('header', {}, h('h3', {}, name),
+      h('button', {type: 'button', className: 'quiet', 'aria-label': `Remove ${name}`, onclick: () => { change(() => [b, ...(EXTRAS[b] || [])].forEach(k => delete get(p)[k])); removed(name); }}, 'Remove')), form(`${p}/${b}`))),
+    missing.length && [h('span', {className: 'label', style: 'margin:18px 0 0'}, 'Add to this section'), h('div', {className: 'adds'}, missing.map(b => h('button', {type: 'button', onclick: () => change(() => put(`${p}/${b}`, BLOCKS[b][1]()))}, BLOCKS[b][0])))]
+  ];
+}
+
+function projectForm(id) {
+  const i = projects().findIndex(p => p.id === id), p = `data/projects/${i}`, it = projects()[i];
+  const optionalBlock = (k, title, make, form) => it[k] ? h('div', {className: 'block'}, h('header', {}, h('h3', {}, title), h('button', {type: 'button', className: 'quiet', 'aria-label': `Remove ${title}`, onclick: () => { change(() => { delete get(p)[k]; }); removed(title); }}, 'Remove')), form(`${p}/${k}`)) : h('button', {type: 'button', className: 'add', onclick: () => change(() => put(`${p}/${k}`, make()))}, `Add ${title[0].toLowerCase()}${title.slice(1)}`);
+  return [
+    h('button', {type: 'button', className: 'quiet', style: 'margin:-6px 0 8px -8px', onclick: () => { ui.project = null; go('#work'); renderPanel(true); }}, '← All projects'),
+    h('h2', {style: 'margin-bottom:16px'}, it.title || 'Untitled project'),
+    group('basics', 'Basics',
+      text(`${p}/title`, 'Title'), text(`${p}/summary`, 'Summary', {area: true}), text(`${p}/categoryLabel`, 'Line above the title'),
+      text(`${p}/role`, 'My role'), text(`${p}/team`, 'Team', {optional: true}), text(`${p}/duration`, 'Duration', {optional: true}), text(`${p}/engine`, 'Engine / tools', {optional: true}),
+      h('div', {className: 'field'}, h('span', {}, 'Show under these filters'), CATS.map(([c, name]) => h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: (it.categories || []).includes(c), onchange: e => change(() => {
+        const cats = new Set(get(p).categories || []); cats[e.target.checked ? 'add' : 'delete'](c); get(p).categories = CATS.map(x => x[0]).filter(x => cats.has(x)); setOrder(orderIds());
+      }, {panel: false})}), name))),
+      h('div', {className: 'field'}, h('span', {}, 'Tags on the card'), list(`${p}/tags`, 'tag', () => ''))),
+    group('cover', 'Cover and card preview',
+      file(`${p}/cover`, 'Cover image', 'image', {w: 'coverWidth', height: 'coverHeight'}), text(`${p}/coverAlt`, 'What the cover shows, for screen readers', {area: true}),
+      it.coverFit === 'brand' && file(`${p}/coverLogo`, 'Logo above the cover', 'image', {optional: true}),
+      optionalBlock('cardPreview', 'Video on the card', () => ({type: 'file', url: '', title: ''}), q => file(`${q}/url`, 'Video (MP4)', 'video'))),
+    group('contrib', 'My contribution', list(`${p}/contributions`, 'bullet', () => '')),
+    group('exp', 'Player experience and award',
+      text(`${p}/experience`, 'Player experience', {area: true, optional: true}), text(`${p}/experienceDetail`, 'Extra line below it', {area: true, optional: true}),
+      optionalBlock('award', 'Award', () => ({result: '1st place', event: '', theme: ''}), q => [text(`${q}/result`, 'Result'), text(`${q}/event`, 'Event'), text(`${q}/theme`, 'Theme')])),
+    group('links', 'Links', list(`${p}/links`, 'link', () => ({title: '', url: 'https://'}), linkFields)),
+    group('sections', 'Page sections', h('p', {className: 'hint'}, 'Inside a section, the parts always appear in the order you see here.'),
+      (it.caseSections || []).map((s, n) => h('div', {style: 'position:relative;margin-top:6px'}, group(`s:${id}:${s.id}`, s.title || 'Untitled section', tools(`${p}/caseSections`, n, 'section'), sectionForm(`${p}/caseSections/${n}`)))),
+      h('button', {type: 'button', className: 'add', onclick: () => change(() => {
+        const all = get(p).caseSections ||= []; const sid = unique('section', x => x === 'media' || all.some(s => s.id === x));
+        all.push({id: sid, title: 'New section', paragraphs: ['']}); ui.open.add(`s:${id}:${sid}`);
+      })}, 'Add section')),
+    group('media', 'Last section: play or watch',
+      h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: !it.hideMedia, onchange: e => change(() => put(`${p}/hideMedia`, e.target.checked ? undefined : true))}), 'Show this section'),
+      !it.hideMedia && [text(`${p}/mediaTitle`, 'Title', {optional: true}), check(`${p}/mediaLinksOnly`, 'Show only the links, no video')],
+      optionalBlock('video', 'Project video', () => ({type: 'file', url: '', title: ''}), q => video(q, {youtube: true})),
+      it.video && check(`${p}/videoInIntro`, 'Show the video at the top instead of the cover')),
+    h('div', {className: 'adds', style: 'margin-top:22px'},
+      h('button', {type: 'button', onclick: () => copyProject(it)}, 'Duplicate project'),
+      h('button', {type: 'button', onclick: () => { ui.project = null; change(() => { const ids = orderIds().filter(x => x !== id); projects().splice(i, 1); setOrder(ids); }); go('#work'); removed('Project'); }}, 'Delete project'))
+  ];
+}
+function insertProject(it, at) {
+  it.id = unique(slug(it.title), id => !!byId(id));
+  change(() => { const ids = orderIds(); projects().push(it); ids.splice(at, 0, it.id); setOrder(ids); ui.project = it.id; ui.open.add('basics'); });
+  setTimeout(() => go(`#project/${it.id}`), 400);
+}
+const copyProject = p => insertProject({...clone(p), title: `${p.title} copy`}, orderIds().indexOf(p.id) + 1);
+const newProject = () => insertProject({id: '', categories: ['personal'], categoryLabel: 'Personal project', title: 'New project', summary: 'What you made and what makes it interesting.', tags: [], role: 'Game Designer', team: 'Solo', cover: '', coverFit: 'contain', coverAlt: '', contributions: ['What you did.'], caseSections: [{id: 'overview', title: 'Project context', paragraphs: ['Describe the project here.']}], hideMedia: true, links: []}, 0);
+
+const lum = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+const lighter = c => '#' + [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16); return Math.round(v + (255 - v) * .2).toString(16).padStart(2, '0'); }).join('');
+function colorWarnings() {
+  const c = draft.colors, bad = [];
+  for (const [a, b, msg] of [['ink', 'paper', 'Main text is hard to read on the page background.'], ['ink', 'surface', 'Main text is hard to read on the project cards.'], ['muted', 'paper', 'Softer text is hard to read on the page background.'], ['muted', 'surface', 'Softer text is hard to read on the project cards.'], ['ink', 'deep', 'Main text is hard to read on the contact strip.'], ['accent', 'paper', 'Links, and the text on yellow buttons, are hard to read. The accent is too close to the page background.']])
+    if (c[a] && c[b] && contrast(c[a], c[b]) < 4.5) bad.push(msg.replace('yellow', 'accent'));
+  return bad;
+}
+function setColor(name, v) {
+  change(() => { const follow = name === 'accent' && draft.colors.hover && (draft.colors.hover === base.colors.hover || draft.colors.hover === lighter(draft.colors.accent)); draft.colors[name] = v; if (follow) draft.colors.hover = v === base.colors.accent ? base.colors.hover : lighter(v); }, {key: `color/${name}`, panel: false, preview: false});
+  const root = frame.contentDocument?.documentElement;
+  if (root && name !== 'hover') root.style.setProperty(`--${name}`, v);
+  refreshColors(); drawSoon();
+}
+function refreshColors() {
+  for (const row of $$('.color')) {
+    const n = row.dataset.name, v = draft.colors[n];
+    $('[type=color]', row).value = v; const t = $('.hex', row); if (document.activeElement !== t) t.value = v;
+    $('button', row).style.visibility = v === base.colors[n] ? 'hidden' : 'visible';
+  }
+  const box = $('#warnings'); if (box) box.replaceChildren(...colorWarnings().map(w => h('p', {className: 'warn'}, w)));
+}
+function colorsForm() {
+  return [h('h2', {}, 'Colours'), h('p', {className: 'hint'}, 'Changes show in the preview straight away.'), h('div', {id: 'warnings'}),
+    COLORS.filter(([n]) => base.colors[n]).map(([n, label]) => h('div', {className: 'color', 'data-name': n},
+      h('input', {type: 'color', 'aria-label': label, oninput: e => setColor(n, e.target.value)}), h('span', {}, label),
+      h('input', {className: 'hex', 'aria-label': `${label}: colour code`, maxLength: 7, spellcheck: false, oninput: e => { const v = e.target.value.trim().replace(/^#?/, '#').toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v)) setColor(n, v); }, onblur: refreshColors}),
+      h('button', {type: 'button', className: 'quiet', 'aria-label': `Reset ${label}`, title: 'Back to the published colour', onclick: () => setColor(n, base.colors[n])}, '↺')))];
+}
+const detailsForm = () => [
+  h('h2', {}, 'Site details'), h('p', {className: 'hint'}, 'These are used in several places and change everywhere at once. Click any other text in the preview to edit it there.'),
+  text('data/name', 'Your name'), text('data/designFocus', 'Intro next to your name', {area: true}), text('data/email', 'Email', {type: 'email'}), text('data/linkedin', 'LinkedIn address', {type: 'url'}),
+  file('data/cvUrl', 'CV (PDF)', 'pdf', {optional: true}), text('description', 'Description in Google and link previews', {area: true})
+];
+const projectList = () => {
+  const ids = orderIds();
+  return [h('h2', {}, 'Projects'), h('p', {className: 'hint'}, 'Open one to change it. The arrows set the order on your home page.'),
+    h('ol', {className: 'projects'}, ids.map((id, i) => h('li', {}, h('button', {type: 'button', className: 'open', onclick: () => { ui.project = id; go(`#project/${encodeURIComponent(id)}`); renderPanel(true); }}, byId(id).title || 'Untitled project'),
+      h('div', {className: 'tools'}, [[-1, '↑', 'up'], [1, '↓', 'down']].map(([d, a, w]) => h('button', {type: 'button', 'aria-label': `Move ${byId(id).title} ${w}`, disabled: !ids[i + d], onclick: () => change(() => { swapAt(ids, i, i + d); setOrder(ids); })}, a)))))),
+    h('button', {type: 'button', className: 'add', onclick: newProject}, 'Add project')];
+};
+const TABS = [['projects', 'Projects'], ['colors', 'Colours'], ['details', 'Site details']];
+function renderPanel(toTop) {
+  const panel = $('#panel'), y = panel.scrollTop;
+  $('.tabs').replaceChildren(...TABS.map(([id, name]) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(ui.tab === id), onclick: () => { ui.tab = id; renderPanel(true); }}, name)));
+  const kids = ui.tab === 'colors' ? colorsForm() : ui.tab === 'details' ? detailsForm() : ui.project && byId(ui.project) ? projectForm(ui.project) : projectList();
+  $('#body').replaceChildren(...kids.flat(9).filter(Boolean), h('datalist', {id: 'tones'}, TONES.map(t => h('option', {value: t}))));
+  if (ui.tab === 'colors') refreshColors();
+  panel.scrollTop = toTop ? 0 : y;
+}
+function renderBar() {
+  const c = changed();
+  $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length; $('#publish').disabled = $('#discard').disabled = !c;
+  $('.status').textContent = c ? 'Not published yet' : 'Everything is published';
+  $$('[data-mode]', $('.bar')).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === ui.mode)));
+  $$('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.size === ui.size)));
+  $('#stage').className = ui.size;
+}
+
+/* ---------- Dialogs ---------- */
+const dialog = $('#dialog');
+let toastTimer;
+function toast(msg, action, fn) {
+  clearTimeout(toastTimer); const t = $('#toast');
+  t.replaceChildren(h('span', {}, msg), ...(action ? [h('button', {type: 'button', onclick: () => { t.hidden = true; fn(); }}, action)] : []));
+  t.hidden = false; toastTimer = setTimeout(() => { t.hidden = true; }, action ? 8000 : 6000);
+}
+function ask(title, body, actions) {
+  return new Promise(ok => {
+    dialog.replaceChildren(h('h2', {}, title), ...body, h('div', {className: 'acts'}, actions.map(([v, label, main]) => h('button', {type: 'button', className: main ? 'main' : '', onclick: () => { dialog.close(); ok(v); }}, label))));
+    dialog.oncancel = () => ok(null);
+    dialog.showModal();
+  });
+}
+
+/* ---------- Publish ---------- */
+function summary() {
+  const out = [], was = base.data, now = draft.data;
+  const colors = COLORS.filter(([n]) => draft.colors[n] !== base.colors[n]).length;
+  if (colors) out.push(`Colours: ${colors} changed`);
+  for (const p of now.projects) { const o = was.projects.find(x => x.id === p.id); if (!o) out.push(`New project: ${p.title}`); else if (JSON.stringify(o) !== JSON.stringify(p)) out.push(`Project changed: ${p.title}`); }
+  for (const o of was.projects) if (!now.projects.some(p => p.id === o.id)) out.push(`Project deleted: ${o.title}`);
+  if (JSON.stringify(was.projectOrder?.all) !== JSON.stringify(now.projectOrder?.all) && was.projects.length === now.projects.length) out.push('Project order');
+  const strip = d => JSON.stringify({...d, projects: 0, projectOrder: 0});
+  if (strip(was) !== strip(now) || draft.description !== base.description) out.push('Site details');
+  if (changedFiles().includes('index.html') && Object.keys(draft.texts).length) out.push('Text on the home page');
+  const files = newFiles(); if (files.length) out.push(`New files: ${files.map(f => f.replace('assets/', '')).join(', ')}`);
+  return out;
+}
+const newFiles = () => [...uploads.keys()].filter(p => !assets.has(p) && usesFile(p));
+async function publish(force) {
+  if (!force && await ask('Publish these changes?', [h('ul', {}, summary().map(s => h('li', {}, s))), h('p', {className: 'hint'}, 'Everyone will see them on your site.')], [[false, 'Cancel'], [true, 'Publish', true]]) !== true) return;
+  const note = h('p', {role: 'status'}, 'Checking your site…');
+  dialog.replaceChildren(h('h2', {}, 'Publishing'), note); dialog.oncancel = e => e.preventDefault(); dialog.showModal();
+  try {
+    const at = await head();
+    if (!force && shasOf(at.files) !== base.shas) {
+      dialog.close();
+      const pickd = await ask('Your site was changed somewhere else', [h('p', {}, 'Its files changed on GitHub after you opened this editor. Publishing now replaces those changes with your version.')], [[null, 'Cancel'], ['load', 'Drop my edits, load newest'], ['over', 'Publish my version', true]]);
+      if (pickd === 'over') return publish(true);
+      if (pickd === 'load') { await load(); reset(); toast('Loaded the newest version.'); }
+      return;
+    }
+    const built = buildAll(), tree = [], files = newFiles();
+    for (const f of TEXT_FILES) if (force ? built[f] !== undefined : built[f] !== base.texts[f]) tree.push({path: f, mode: '100644', type: 'blob', content: built[f]});
+    for (const [i, f] of files.entries()) {
+      note.textContent = `Uploading file ${i + 1} of ${files.length}…`;
+      const blob = await gh('/git/blobs', 'POST', {content: await toB64(uploads.get(f).blob), encoding: 'base64'});
+      tree.push({path: f, mode: '100644', type: 'blob', sha: blob.sha});
+    }
+    note.textContent = 'Saving…';
+    const t = await gh('/git/trees', 'POST', {base_tree: at.tree, tree});
+    const commit = await gh('/git/commits', 'POST', {message: `Update site from the editor\n\n${summary().join('\n')}`, tree: t.sha, parents: [at.commit]});
+    await gh(`/git/refs/heads/${BRANCH}`, 'PATCH', {sha: commit.sha});
+    // Published. From here on, nothing may claim it failed.
+    const shas = new Map(at.files); t.tree.forEach(x => TEXT_FILES.includes(x.path) && shas.set(x.path, x.sha)); files.forEach(f => shas.set(f, ''));
+    setBase(built, shas); reset(); dialog.close();
+    toast('Published. Your site updates in a minute or two.'); waitForLive(built);
+  } catch (e) {
+    dialog.close();
+    await ask('Not published', [h('p', {}, e instanceof Problem ? e.message : 'Something went wrong.'), h('p', {className: 'hint', style: 'margin-top:10px'}, 'Your changes are still here.')], [[null, 'OK', true]]);
+    if (!(e instanceof Problem)) console.error(e);
+  }
+}
+async function waitForLive(built) {
+  for (let i = 0; i < 24; i++) {
+    await new Promise(r => setTimeout(r, 10000));
+    try {
+      const same = await Promise.all(TEXT_FILES.map(async f => await (await fetch(`${f}?t=${Date.now()}`, {cache: 'no-store'})).text() === built[f]));
+      if (same.every(Boolean)) return toast('Your changes are live. If you still see the old site, refresh the page.');
+    } catch {}
+  }
+}
+
+/* ---------- Start ---------- */
+function reset() { draft = freshDraft(); undo = []; redo = []; lastKey = null; if (ui.project && !byId(ui.project)) ui.project = null; after(); }
+async function start() {
+  await load();
+  draft = freshDraft();
+  let saved = null; try { saved = await db('readonly', s => s.get('draft')); } catch {}
+  if (saved) {
+    const same = saved.shas === base.shas;
+    if (same || await ask('You have unpublished changes', [h('p', {}, 'Your site was also changed on GitHub since then. Keeping your changes will replace that newer version when you publish.')], [['new', 'Use the newest version'], ['keep', 'Keep my changes', true]]) === 'keep') {
+      draft = saved.draft; if (saved.indexSha !== base.indexSha) draft.texts = {};
+      for (const [p, blob] of saved.uploads) uploads.set(p, {blob, url: URL.createObjectURL(blob)});
+      if (changed()) toast('Your unpublished changes are back.');
+    }
+  }
+  $('#signin').hidden = true; $('#app').hidden = false;
+  renderPanel(); renderBar(); frame.src = 'edit.html?preview';
+}
+const store = {get: () => { try { return sessionStorage.getItem('site-key') || localStorage.getItem('site-key') || ''; } catch { return ''; } },
+  set: (k, keep) => { try { (keep ? localStorage : sessionStorage).setItem('site-key', k); } catch {} }, clear: () => { try { sessionStorage.removeItem('site-key'); localStorage.removeItem('site-key'); } catch {} }};
+function showSignin(msg) { $('#signin').hidden = false; const e = $('#signin .error'); e.hidden = !msg; e.textContent = msg || ''; }
+
+$('#reponame').textContent = REPO;
+$('#keylink').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({name: 'Site editor', description: 'Lets me edit my portfolio from its editor page', target_name: OWNER, expires_in: '365', contents: 'write'});
+$('#signin form').addEventListener('submit', async e => {
+  e.preventDefault(); const b = $('#signin button'); key = $('#key').value.trim();
+  b.disabled = true; b.textContent = 'Signing in…'; showSignin();
+  try {
+    await gh('/git/blobs', 'POST', {content: 'key check', encoding: 'utf-8'}); // proves the key can write; changes nothing on the site
+    await start(); store.set(key, $('#keep').checked); $('#key').value = '';
+  } catch (err) { if (!(err instanceof Problem)) console.error(err); key = ''; showSignin(err instanceof Problem ? err.message : 'Something went wrong. Reload the page and try again.'); }
+  b.disabled = false; b.textContent = 'Sign in';
+});
+$('#signout').onclick = () => { store.clear(); location.reload(); };
+$('#undo').onclick = () => step(undo, redo); $('#redo').onclick = () => step(redo, undo);
+$('#publish').onclick = () => publish();
+$('#discard').onclick = async () => { if (await ask('Discard all unpublished changes?', [h('p', {}, 'The editor goes back to what is on your site now. This can’t be undone.')], [[false, 'Cancel'], [true, 'Discard', true]])) reset(); };
+$('#toggle-view').onclick = e => { const v = $('#app').classList.toggle('viewing'); e.target.textContent = v ? 'Settings' : 'Preview'; };
+$$('[data-mode]', $('.bar')).forEach(b => b.onclick = () => { ui.mode = b.dataset.mode; try { frame.contentDocument.documentElement.dataset.mode = ui.mode; } catch {} renderBar(); });
+$$('[data-size]').forEach(b => b.onclick = () => { ui.size = b.dataset.size; renderBar(); });
+function shortcuts(e) {
+  if (!(e.ctrlKey || e.metaKey) || dialog.open || $('#app').hidden) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? step(redo, undo) : step(undo, redo); }
+}
+addEventListener('keydown', shortcuts);
+addEventListener('beforeunload', e => { if (saveFailed && changed()) e.preventDefault(); });
+
+if (location.protocol === 'file:') { showSignin('This page only works from your website. Add edit.html to your repository, then open it there.'); $('#signin button').disabled = true; }
+else if ((key = store.get())) start().catch(e => { if (e.kind === 'auth') store.clear(); showSignin(e instanceof Problem ? e.message : 'Something went wrong. Sign in again.'); });
+else { showSignin(); $('#howto').open = true; }
+})();
+</script>
+</body>
+</html>
